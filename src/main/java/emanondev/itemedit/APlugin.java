@@ -199,8 +199,8 @@ public abstract class APlugin extends JavaPlugin {
         try {
             long now = System.currentTimeMillis();
 
-            if (!ReflectionUtils.isClassPresent("org.spigotmc.SpigotConfig")) {
-                enableWithError("CraftBukkit is not supported!!! use Spigot or Paper");
+            if (!VersionUtils.hasPaperAPI()) {
+                enableWithError("CraftBukkit and spigot are not supported!!! use Paper or any fork (Purpur, Leaf, UniverseSpigot etc...)");
                 log(ChatColor.GREEN, "#", "Enabled (took <yellow>" + (System.currentTimeMillis() - now) + "<white> ms)");
                 return;
             }
@@ -222,7 +222,7 @@ public abstract class APlugin extends JavaPlugin {
             log(ChatColor.GREEN, "#", "Enabled (took <yellow>" + (System.currentTimeMillis() - now) + "<white> ms)");
 
         } catch (Throwable e) {
-            this.log(ChatColor.RED + "Error while loading " + this.getName() + ", disabling it");
+            this.log("<red>Error while loading " + this.getName() + ", disabling it");
             log.warn(e.getMessage(), e);
             Bukkit.getServer().getPluginManager().disablePlugin(this);
         }
@@ -312,11 +312,11 @@ public abstract class APlugin extends JavaPlugin {
      * @param error The error message to display.
      */
     protected final void enableWithError(@NotNull String error) {
-        TabExecutorError exec = new TabExecutorError(ChatColor.RED + error);
+        TabExecutorError exec = new TabExecutorError("<red>" + error);
         for (String command : this.getDescription().getCommands().keySet()) {
             registerCommand(command, exec, null);
         }
-        log(ChatColor.RED + error);
+        log("<red>" + error);
     }
 
     private void registerCommand(@NotNull PluginCommand command,
