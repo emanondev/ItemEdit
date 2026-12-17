@@ -97,7 +97,7 @@ public class AddEffect extends SubCmd {
             onSubFail(player, alias, "playsound");
             return;
         }
-        item.addConsumeEffect(ConsumeEffect.playSoundConsumeEffect(sound.key())).build();
+        item.addConsumeEffect(ConsumeEffect.playSoundConsumeEffect(sound)).build();
         onSubSuccess(player, "playsound");
     }
 

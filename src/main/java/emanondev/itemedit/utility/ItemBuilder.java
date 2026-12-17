@@ -147,11 +147,6 @@ public class ItemBuilder {
 
     }
 
-    public Key getConsumeSound() {
-        return stack.getDataOrDefault(DataComponentTypes.CONSUMABLE,
-                Consumable.consumable().build()).sound();
-    }
-
     public boolean hasConsumeParticles() {
         return stack.getDataOrDefault(DataComponentTypes.CONSUMABLE,
                 Consumable.consumable().build()).hasConsumeParticles();
@@ -186,12 +181,12 @@ public class ItemBuilder {
     }
 
     public ItemBuilder setConsumeSound(Sound sound) {
-        return setConsumeSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(sound)));
+        return setConsumeSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(sound)).key());
     }
 
     public ItemBuilder setConsumeSound(Key sound) {
         Consumable consumable = stack.getDataOrDefault(DataComponentTypes.CONSUMABLE,
-                Consumable.consumable().build()).toBuilder().sound(sound).build();
+                Consumable.consumable().build()).toBuilder().sound(Sound.create(sound, 1F)).build();
         setStackData(DataComponentTypes.CONSUMABLE, consumable);
         return this;
     }
@@ -296,19 +291,19 @@ public class ItemBuilder {
     }
 
     public ItemBuilder setKineticHitSound(Sound value) {
-        return setKineticHitSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setKineticHitSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setKineticHitSound(Key value) {
-        return setKineticWeapon(getKineticWeapon().hitSound(value));
+        return setKineticWeapon(getKineticWeapon().hitSound(Sound.create(value, 1F)));
     }
 
     public ItemBuilder setKineticSound(Sound value) {
-        return setKineticSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setKineticSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setKineticSound(Key value) {
-        return setKineticWeapon(getKineticWeapon().sound(value));
+        return setKineticWeapon(getKineticWeapon().sound(Sound.create(value, 1F)));
     }
 
     public ItemBuilder setKineticDamageConditions(KineticWeapon.Condition condition) {
@@ -350,19 +345,19 @@ public class ItemBuilder {
     }
 
     public ItemBuilder setPiercingHitSound(Sound value) {
-        return setPiercingHitSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setPiercingHitSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setPiercingHitSound(Key value) {
-        return setPiercingWeapon(getPiercingWeapon().hitSound(value));
+        return setPiercingWeapon(getPiercingWeapon().hitSound(Sound.create(value, 1F)));
     }
 
     public ItemBuilder setPiercingSound(Sound value) {
-        return setPiercingSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setPiercingSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setPiercingSound(Key value) {
-        return setPiercingWeapon(getPiercingWeapon().sound(value));
+        return setPiercingWeapon(getPiercingWeapon().sound(Sound.create(value,1F)));
     }
 
     public boolean isPiercingDismounts() {
@@ -432,19 +427,19 @@ public class ItemBuilder {
     }
 
     public ItemBuilder setEquippableEquipSound(Sound value) {
-        return setEquippableEquipSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setEquippableEquipSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setEquippableEquipSound(Key value) {
-        return setEquippable(getEquippable().equipSound(value));
+        return setEquippable(getEquippable().equipSound(Sound.create(value, 1F)));
     }
 
     public ItemBuilder setEquippableShearingSound(Sound value) {
-        return setEquippableShearingSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)));
+        return setEquippableShearingSound(RegistryKey.SOUND_EVENT.typedKey(Registry.SOUNDS.getKeyOrThrow(value)).key());
     }
 
     public ItemBuilder setEquippableShearingSound(Key value) {
-        return setEquippable(getEquippable().shearSound(value));
+        return setEquippable(getEquippable().shearSound(Sound.create(value, 1F)));
     }
 
     public ItemBuilder setEquippableAllowedEntities(EntityType entityType) {
