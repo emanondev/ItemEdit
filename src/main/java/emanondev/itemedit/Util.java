@@ -44,6 +44,10 @@ public final class Util {
 
     private static final Pattern LEGACY_HEX_COLOR = Pattern.compile("(?i)&#([0-9a-f]{6})");
     private static final Pattern LEGACY_REPEATED_HEX_COLOR = Pattern.compile("(?i)[&§]x(?:[&§][0-9a-f]){6}");
+    private static final Pattern MINIMESSAGE_LONG_STYLE_TAG = Pattern.compile(
+            "(?i)(?<!\\\\)<(/!?|!)?([a-z][a-z0-9_-]*)(?=[:/>])");
+    private static final Pattern MINIMESSAGE_REDUNDANT_TAG_TRANSITION = Pattern.compile(
+            "(?i)(?<!\\\\)</(b|i|u|st|obf|black|dark_blue|dark_green|dark_aqua|dark_red|dark_purple|gold|gray|dark_gray|blue|green|aqua|red|light_purple|yellow|white)><\\1>");
 
     private Util() {
         throw new UnsupportedOperationException();
@@ -298,11 +302,47 @@ public final class Util {
         return getPlainText(formatText(sender, component, basePermission));
     }
 
+    /**
+     * Serializes item text while preserving deferred MiniMessage markup.
+     * Known long style tags are shortened and redundant style transitions removed.
+     *
+     * @param component formatted text or a literal deferred template
+     * @return compact MiniMessage template suitable for storage
+     */
     public static String serializeItemTemplate(Component component) {
         if (component instanceof TextComponent text && isDeferredItemTemplate(text.content())) {
-            return text.content();
+            return compactMiniMessage(text.content());
         }
-        return MiniMessage.miniMessage().serialize(component);
+        return compactMiniMessage(MiniMessage.miniMessage().serialize(component));
+    }
+
+    /** Shortens known MiniMessage tags using equivalent aliases; unknown tags remain unchanged. */
+    private static String compactMiniMessage(String text) {
+        Matcher styleMatcher = MINIMESSAGE_LONG_STYLE_TAG.matcher(text);
+        StringBuilder compact = new StringBuilder(text.length());
+        while (styleMatcher.find()) {
+            String alias = switch (styleMatcher.group(2).toLowerCase(Locale.ROOT)) {
+                case "bold" -> "b";
+                case "italic" -> "i";
+                case "underlined" -> "u";
+                case "strikethrough" -> "st";
+                case "obfuscated" -> "obf";
+                default -> null;
+            };
+            String replacement = alias == null
+                    ? styleMatcher.group()
+                    : "<" + (styleMatcher.group(1) == null ? "" : styleMatcher.group(1)) + alias;
+            styleMatcher.appendReplacement(compact, Matcher.quoteReplacement(replacement));
+        }
+        styleMatcher.appendTail(compact);
+
+        String result = compact.toString();
+        String previous;
+        do {
+            previous = result;
+            result = MINIMESSAGE_REDUNDANT_TAG_TRANSITION.matcher(result).replaceAll("");
+        } while (!result.equals(previous));
+        return result;
     }
 
     /**

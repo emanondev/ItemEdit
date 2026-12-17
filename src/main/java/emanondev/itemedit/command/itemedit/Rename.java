@@ -19,6 +19,8 @@ import java.util.UUID;
 
 public class Rename extends SubCmd {
 
+    private static final String RENAME_TEXT_PREFIX = "<!i>";
+
     private final Map<UUID, Component> copies = new HashMap<>();
     private int lengthLimit;
 
@@ -76,7 +78,7 @@ public class Rename extends SubCmd {
             Component copiedName = copies.get(p.getUniqueId());
             name = copiedName == null ? null : Util.formatText(p, copiedName, getPermission());
         } else {
-            StringBuilder bname = new StringBuilder(args[1]);
+            StringBuilder bname = new StringBuilder(RENAME_TEXT_PREFIX + args[1]);
             for (int i = 2; i < args.length; i++) {
                 bname.append(" ").append(args[i]);
             }
@@ -119,9 +121,12 @@ public class Rename extends SubCmd {
         if (!meta.hasDisplayName()) {
             return List.of();
         }
-        return CompleteUtility.complete(
-                args[1], Util.serializeItemTemplate(meta.displayName()),
-                "-clear", "-paste", "-copy");
+        String serialized = Util.serializeItemTemplate(meta.displayName());
+        if (serialized != null && serialized.startsWith(RENAME_TEXT_PREFIX)) {
+            serialized = serialized.substring(RENAME_TEXT_PREFIX.length());
+        }
+
+        return CompleteUtility.complete(args[1], serialized, "-clear", "-paste", "-copy");
     }
 
     private boolean allowedLengthLimit(Player who, String text) {

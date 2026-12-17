@@ -24,6 +24,8 @@ import java.util.stream.IntStream;
 
 public class Lore extends SubCmd {
 
+    private static final String LORE_TEXT_PREFIX = "<!i><white>";
+
     private static final String[] loreSub = new String[]{"add", "set", "remove", "reset", "insert", "copy",
             "copybook", "copyfile", "paste", "replace"};
     private final Map<UUID, List<Component>> copies = new HashMap<>();
@@ -138,7 +140,12 @@ public class Lore extends SubCmd {
 
                     if (line < 0 || line >= lore.size()) yield List.of();
 
-                    yield CompleteUtility.complete(args[3], Util.serializeItemTemplate(lore.get(line)));
+                    String serialized = Util.serializeItemTemplate(lore.get(line));
+                    if (serialized != null && serialized.startsWith(LORE_TEXT_PREFIX)) {
+                        serialized = serialized.substring(LORE_TEXT_PREFIX.length());
+                    }
+
+                    yield CompleteUtility.complete(args[3], serialized);
                 }
                 default -> List.of();
             };
@@ -319,9 +326,9 @@ public class Lore extends SubCmd {
 
     // /itemedit lore add
     private void loreAdd(Player p, ItemStack item, String alias, String[] args) {
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new StringBuilder(LORE_TEXT_PREFIX);
         if (args.length > 2) {
-            text = new StringBuilder(args[2]);
+            text.append(args[2]);
             for (int i = 3; i < args.length; i++)
                 text.append(" ").append(args[i]);
             // text = ChatColor.translateAlternateColorCodes('&', text);
@@ -368,9 +375,9 @@ public class Lore extends SubCmd {
                 return;
             }
 
-            StringBuilder text = new StringBuilder();
+            StringBuilder text = new StringBuilder(LORE_TEXT_PREFIX);
             if (args.length > 3) {
-                text = new StringBuilder(args[3]);
+                text.append(args[3]);
                 for (int i = 4; i < args.length; i++) {
                     text.append(" ").append(args[i]);
                 }
@@ -431,9 +438,9 @@ public class Lore extends SubCmd {
                 return;
             }
 
-            StringBuilder text = new StringBuilder();
+            StringBuilder text = new StringBuilder(LORE_TEXT_PREFIX);
             if (args.length > 3) {
-                text = new StringBuilder(args[3]);
+                text.append(args[3]);
                 for (int i = 4; i < args.length; i++) {
                     text.append(" ").append(args[i]);
                 }
