@@ -12,6 +12,8 @@ import io.papermc.paper.registry.set.RegistryKeySet;
 import io.papermc.paper.registry.set.RegistrySet;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
@@ -35,6 +37,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.stream.Stream;
 
+/**
+ * Mutable item editor combining Bukkit metadata and Paper data components.
+ * <p>The item-stack constructor retains the supplied stack rather than cloning it.
+ * Metadata edits are committed by {@link #build()}; component setters may update the
+ * stack immediately. Build reapplies explicitly edited components after metadata so
+ * those edits are not overwritten by {@code setItemMeta}.
+ * <p>Fluent setters return this builder. Methods guarded by a metadata subtype check
+ * do nothing for unsupported item types. Callers must provide parsed Adventure
+ * components for text; this builder does not parse MiniMessage.
+ */
 @SuppressWarnings("UnstableApiUsage")
 public class ItemBuilder {
 
@@ -42,15 +54,34 @@ public class ItemBuilder {
     private final @NotNull ItemMeta meta;
     private final Map<DataComponentType.Valued<?>, Boolean> editedComponents = new HashMap<>();
 
+    /**
+     * Creates a builder around a new item stack of the requested material.
+     *
+     * @param material material with item metadata
+     * @throws NullPointerException if the created stack has no metadata
+     */
     public ItemBuilder(@NotNull Material material) {
         this(new ItemStack(material));
     }
 
+    /**
+     * Edits the supplied item stack directly and captures its current metadata.
+     * Clone the stack before construction when the original must remain unchanged.
+     *
+     * @param itemStack stack to edit; retained without cloning
+     * @throws NullPointerException if the stack is null or has no metadata
+     */
     public ItemBuilder(@NotNull ItemStack itemStack) {
         this.stack = itemStack;
         this.meta = Objects.requireNonNull(itemStack.getItemMeta());
     }
 
+    /**
+     * Commits metadata and reapplies explicitly edited or removed data components.
+     * This returns the original backing stack, not a defensive copy.
+     *
+     * @return the edited backing item stack
+     */
     public ItemStack build() {
         Map<DataComponentType.Valued<?>, Object> editedValues = new HashMap<>();
 
@@ -73,10 +104,21 @@ public class ItemBuilder {
         return stack;
     }
 
+    /**
+     * Returns the use-remainder item currently held in the pending metadata.
+     *
+     * @return remainder item, or null if unset
+     */
     public ItemStack getConvertsTo() {
         return meta.getUseRemainder();
     }
 
+    /**
+     * Sets the item left after consuming or using this item.
+     *
+     * @param itemStack use remainder, or null to clear it
+     * @return this builder
+     */
     public ItemBuilder setConvertsTo(ItemStack itemStack) {
         meta.setUseRemainder(itemStack);
         return this;
@@ -622,6 +664,12 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Sets damage when the metadata implements {@link Damageable}.
+     *
+     * @param amount damage value
+     * @return this builder; unchanged for unsupported metadata
+     */
     public ItemBuilder setDamage(int amount) {
         if (meta instanceof Damageable damageable) {
             damageable.setDamage(amount);
@@ -634,6 +682,13 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Adds or replaces an enchantment, allowing levels beyond its usual restrictions.
+     *
+     * @param ench enchantment to apply
+     * @param lv enchantment level
+     * @return this builder
+     */
     public ItemBuilder setEnchantment(Enchantment ench, int lv) {
         meta.addEnchant(ench, lv, true);
         return this;
@@ -657,6 +712,13 @@ public class ItemBuilder {
         return meta.hasItemFlag(flag);
     }
 
+    /**
+     * Adds or removes one metadata display flag.
+     *
+     * @param flag flag to modify
+     * @param add true to add the flag, false to remove it
+     * @return this builder
+     */
     public ItemBuilder setItemFlag(ItemFlag flag, boolean add) {
         if (add) {
             meta.addItemFlags(flag);
@@ -680,6 +742,13 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Adds or removes each supplied metadata display flag.
+     *
+     * @param values flags to modify
+     * @param value true to add the flags, false to remove them
+     * @return this builder
+     */
     public ItemBuilder setItemFlags(ItemFlag[] values, boolean value) {
         for (ItemFlag itemFlag : values) {
             setItemFlag(itemFlag, value);
@@ -713,6 +782,12 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Adds or replaces a custom effect on potion or suspicious-stew metadata.
+     *
+     * @param effect effect to apply, replacing the existing effect of the same type
+     * @return this builder; unchanged for unsupported metadata
+     */
     public ItemBuilder addCustomEffect(PotionEffect effect) {
         if (meta instanceof PotionMeta potionMeta) {
             potionMeta.addCustomEffect(effect, true);
@@ -722,6 +797,11 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Removes custom effects from potion or suspicious-stew metadata.
+     *
+     * @return this builder; unchanged for unsupported metadata
+     */
     public ItemBuilder clearCustomEffects() {
         if (meta instanceof PotionMeta potionMeta) {
             potionMeta.clearCustomEffects();
@@ -743,6 +823,11 @@ public class ItemBuilder {
         return this;
     }
 
+    /**
+     * Reads damage from pending metadata.
+     *
+     * @return damage, or zero for metadata that is not damageable
+     */
     public int getDamage() {
         if (meta instanceof Damageable damageable) {
             return damageable.getDamage();
@@ -836,4 +921,36 @@ public class ItemBuilder {
         builder.dismounts(weapon.dismounts());
         builder.dealsKnockback(weapon.dealsKnockback());
     }
+
+    /**
+     * Uses the first component as the GUI name and remaining components as lore.
+     * Text inherits white and non-italic defaults while preserving explicit styles.
+     * Null or empty input sets a single-space name. Existing lore is retained when
+     * fewer than two components are supplied.
+     *
+     * @param description parsed title and lore components; may be null
+     * @return this builder
+     */
+    public ItemBuilder setGuiDescription(List<Component> description) {
+        if (description == null || description.isEmpty()) {
+            meta.displayName(Component.text(" "));
+        } else {
+            meta.displayName(Component.text()
+                    .color(NamedTextColor.WHITE)
+                    .decoration(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+                    .append(description.getFirst())
+                    .build());
+        }
+        if (description != null && description.size() > 1) {
+            meta.lore(description.subList(1, description.size()).stream()
+                    .map(component -> Component.text()
+                            .color(NamedTextColor.WHITE)
+                            .decoration(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+                            .append(component)
+                            .build()
+                    ).toList());
+        }
+        return this;
+    }
+
 }

@@ -24,10 +24,25 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.function.Supplier;
 
+/**
+ * Inventory GUI contract with localized title, item and event helpers.
+ * Implementations supply the inventory, its target player and the owning plugin.
+ * Use {@link #openGuiNextTick(Supplier)} when changing inventories from a click handler.
+ */
 public interface Gui extends InventoryHolder {
 
+    /**
+     * Handles a close event routed to this GUI.
+     *
+     * @param event inventory close event
+     */
     void onClose(InventoryCloseEvent event);
 
+    /**
+     * Handles a click event routed to this GUI.
+     *
+     * @param event inventory click event
+     */
     void onClick(InventoryClickEvent event);
 
     /**
@@ -81,40 +96,82 @@ public interface Gui extends InventoryHolder {
     void onDrag(InventoryDragEvent event);
 
     /**
-     * @param event - the event
+     * Handles an open event routed to this GUI.
+     *
+     * @param event inventory open event
      */
     void onOpen(InventoryOpenEvent event);
 
     /**
-     * @return button at slot position
+     * Returns the inventory displayed by this GUI.
+     *
+     * @return GUI inventory
      */
     @NotNull
     Inventory getInventory();
 
     /**
-     * Defers opening a GUI until after the current inventory click has completed.
+     * Schedules GUI creation and opening after the current inventory event.
+     * Uses the target player's scheduler through {@link SchedulerUtils}.
+     *
+     * @param guiSupplier factory invoked by the scheduled task, not immediately
      */
     default void openGuiNextTick(@NotNull Supplier<? extends Gui> guiSupplier) {
         SchedulerUtils.run(getPlugin(), getTargetPlayer(), () ->
                 getTargetPlayer().openInventory(guiSupplier.get().getInventory()));
     }
 
+    /**
+     * Returns the player used for GUI messages and scheduled inventory operations.
+     *
+     * @return target player
+     */
     Player getTargetPlayer();
 
+    /**
+     * Returns the owner of this GUI's configuration and translations.
+     *
+     * @return owning plugin
+     */
     @NotNull
     APlugin getPlugin();
 
+    /**
+     * Serializes a localized GUI component as MiniMessage.
+     *
+     * @param fullPath full language-file path
+     * @param holders alternating search strings and replacement values
+     * @return serialized localized component
+     * @deprecated Use {@link #getLanguageComponent(String, String...)} to retain components.
+     */
     @Deprecated(forRemoval = true)
     default String getLanguageMessage(@NotNull String fullPath,
                                       String... holders) {
         return MiniMessage.miniMessage().serialize(getLanguageComponent(fullPath, holders));
     }
 
+    /**
+     * Translates a message using the target player's locale and placeholders.
+     *
+     * @param fullPath full language-file path
+     * @param holders alternating search strings and replacement values
+     * @return translated component, or an empty component for a missing path
+     */
     default Component getLanguageComponent(@NotNull String fullPath,
                                            String... holders) {
         return getPlugin().getTranslator().translateOrEmpty(getTargetPlayer(), fullPath, holders);
     }
 
+    /**
+     * Updates an item in place using the first translated line as its name and later lines as lore.
+     * A missing description sets a single-space name. Existing lore is retained
+     * when the description contains fewer than two lines.
+     *
+     * @param item item to modify; may be null
+     * @param fullPath full language-file path of the description
+     * @param holders alternating search strings and replacement values
+     * @return the same item, or null when input is null
+     */
     @Contract("null,_,_->null;!null,_,_->!null")
     default ItemStack loadLanguageDescription(@Nullable ItemStack item,
                                               @NotNull String fullPath,
@@ -128,6 +185,16 @@ public interface Gui extends InventoryHolder {
         return item;
     }
 
+    /**
+     * Updates metadata in place using the first translated line as its name and later lines as lore.
+     * A missing description sets a single-space name. Existing lore is retained
+     * when the description contains fewer than two lines.
+     *
+     * @param meta metadata to modify; may be null
+     * @param fullPath full language-file path of the description
+     * @param holders alternating search strings and replacement values
+     * @return the same meta, or null when input is null
+     */
     @Contract("null,_,_->null;!null,_,_->!null")
     default ItemMeta loadLanguageDescription(@Nullable ItemMeta meta,
                                              @NotNull String fullPath,
@@ -143,12 +210,29 @@ public interface Gui extends InventoryHolder {
         return meta;
     }
 
+    /**
+     * Creates a GUI item from its configured material and glow flag.
+     * Item flags are hidden; this method does not apply a localized description.
+     *
+     * @param path item section in {@code gui.yml}
+     * @param defMaterial fallback material, persisted when missing
+     * @return newly created GUI item
+     */
     @NotNull
     default ItemStack getGuiItem(@NotNull String path,
                                  @NotNull Material defMaterial) {
         return getGuiItem(path, defMaterial, 0);
     }
 
+    /**
+     * Creates a GUI item from its configured material and glow flag.
+     * Item flags are hidden; this method does not apply a localized description.
+     *
+     * @param path item section in {@code gui.yml}
+     * @param defMaterial fallback material, persisted when missing
+     * @param defDurability compatibility parameter; currently ignored
+     * @return newly created GUI item
+     */
     @NotNull
     default ItemStack getGuiItem(@NotNull String path,
                                  @NotNull Material defMaterial,
@@ -160,6 +244,11 @@ public interface Gui extends InventoryHolder {
                 .build();
     }
 
+    /**
+     * Creates the configured back button and applies its localized description.
+     *
+     * @return back-button item
+     */
     @NotNull
     default ItemStack getBackItem() {
         return this.loadLanguageDescription(getGuiItem("buttons.back", Material.BARRIER),

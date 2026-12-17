@@ -33,6 +33,12 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Text formatting, interaction events and common ItemEdit operations.
+ * <p>String event helpers produce MiniMessage markup; component helpers attach
+ * Adventure events without parsing text. Formatting methods enforce color and
+ * decoration permissions, but do not filter click or hover events.
+ */
 @Slf4j
 public final class Util {
 
@@ -44,7 +50,11 @@ public final class Util {
     }
 
     /**
-     * takes an already formatted message
+     * Parses a MiniMessage string and sends its renderable content.
+     *
+     * @param sender message recipient
+     * @param message MiniMessage markup; null or empty input sends nothing
+     * @deprecated Parse the text and use {@link #sendComponent(CommandSender, Component)}.
      */
     @Deprecated(forRemoval = true)
     public static void sendMessage(@NotNull CommandSender sender, String message) {
@@ -54,6 +64,13 @@ public final class Util {
         sendComponent(sender, MiniMessage.miniMessage().deserialize(message));
     }
 
+    /**
+     * Joins MiniMessage lines with newlines and sends the result.
+     *
+     * @param sender message recipient
+     * @param message markup lines; null or empty input sends nothing
+     * @deprecated Parse the lines and use {@link #sendComponent(CommandSender, List)}.
+     */
     @Deprecated(forRemoval = true)
     public static void sendMessage(@NotNull CommandSender sender, List<String> message) {
         if (message == null || message.isEmpty()) {
@@ -62,6 +79,12 @@ public final class Util {
         sendMessage(sender, String.join("\n", message));
     }
 
+    /**
+     * Joins non-null components with newlines and sends the combined message.
+     *
+     * @param sender message recipient
+     * @param message lines to send; null, empty or non-renderable input sends nothing
+     */
     public static void sendComponent(@NotNull CommandSender sender, List<Component> message) {
         if (message == null || message.isEmpty()) {
             return;
@@ -79,7 +102,11 @@ public final class Util {
     }
 
     /**
-     * takes an already formatted message
+     * Sends a component only when it contains renderable content.
+     * No MiniMessage parsing or placeholder replacement is performed.
+     *
+     * @param sender message recipient
+     * @param message component to send; null and blank content are ignored
      */
     public static void sendComponent(@NotNull CommandSender sender, Component message) {
         if (!hasRenderableContent(message)) {
@@ -88,6 +115,13 @@ public final class Util {
         sender.sendMessage(message);
     }
 
+    /**
+     * Checks a component and its children for non-blank text or a supported
+     * translatable, keybind, score or selector component.
+     *
+     * @param component component to inspect, possibly null
+     * @return true when renderable content is found; false for null or blank trees
+     */
     public static boolean hasRenderableContent(Component component) {
         if (component == null) return false;
 
@@ -189,6 +223,16 @@ public final class Util {
 
     }
 
+    /**
+     * Parses text, filters its styles by permission and serializes it as MiniMessage.
+     * PlaceholderAPI is not evaluated by this method.
+     *
+     * @param sender sender whose formatting permissions are checked
+     * @param text MiniMessage or supported legacy text; may be null
+     * @param basePermission permission prefix, or null to keep all styles
+     * @return filtered MiniMessage markup, or null when text is null
+     * @see #formatComponent(CommandSender, String, String)
+     */
     public static @Nullable String formatText(CommandSender sender, @Nullable String text, String basePermission) {
         if (text == null) {
             return null;
@@ -197,13 +241,31 @@ public final class Util {
         return MiniMessage.miniMessage().serialize(formatted);
     }
 
+    /**
+     * Parses MiniMessage and supported legacy colors, then filters styles.
+     * Legacy hexadecimal forms are normalized before parsing.
+     *
+     * @param sender sender whose formatting permissions are checked
+     * @param text text to parse; null produces an empty component
+     * @param basePermission permission prefix, or null to keep all styles
+     * @return parsed component with permitted styles
+     */
     public static Component formatComponent(CommandSender sender, @Nullable String text, String basePermission) {
         return formatText(sender, UtilsString.fix(legacyHexToMiniMessage(text), null, true), basePermission);
     }
 
     /**
-     * Formats text immediately unless it must remain a MiniMessage template until
-     * a server item is generated for its recipient.
+     * Preserves eligible MiniMessage templates for evaluation when an item is given.
+     * <p>Deferred templates are stored as literal text in a component when the sender
+     * has the hexadecimal color permission (or the permission prefix is null).
+     * Other text is parsed and filtered immediately.
+     *
+     * @param sender sender whose formatting permissions are checked
+     * @param text item name or lore template; may be null
+     * @param basePermission permission prefix, or null to bypass style checks
+     * @return literal template or formatted component; empty when text is null
+     * @see #isDeferredItemTemplate(String)
+     * @see #serializeItemTemplate(Component)
      */
     public static Component formatItemTemplate(CommandSender sender, @Nullable String text, String basePermission) {
         if (text == null) {
@@ -219,6 +281,14 @@ public final class Util {
         return formatComponent(sender, text, basePermission);
     }
 
+    /**
+     * Obtains plain text for validation, parsing eligible deferred templates first.
+     *
+     * @param sender sender whose formatting permissions are checked
+     * @param component formatted text or literal item template
+     * @param basePermission permission prefix, or null to bypass style checks
+     * @return plain text without component styles or interaction events
+     */
     public static String getPlainTextItemTemplate(CommandSender sender, Component component, String basePermission) {
         if (component instanceof TextComponent text
                 && isDeferredItemTemplate(text.content())
@@ -235,6 +305,14 @@ public final class Util {
         return MiniMessage.miniMessage().serialize(component);
     }
 
+    /**
+     * Detects text that must retain dynamic MiniMessage color or head tags.
+     * A transition tag always qualifies; rainbow, gradient, pride and head tags
+     * qualify when the text contains at least two percent signs.
+     *
+     * @param text non-null template to inspect
+     * @return true when the template matches the deferred-format heuristic
+     */
     public static boolean isDeferredItemTemplate(String text) {
         String lowerCase = text.toLowerCase(Locale.ROOT);
         return lowerCase.contains("<transition")
@@ -245,10 +323,28 @@ public final class Util {
                 || lowerCase.contains("<head")));
     }
 
+    /**
+     * Checks the root text content for a deferred item template.
+     * Child components are not searched.
+     *
+     * @param component component to inspect; may be null
+     * @return true only for a text component whose root content is a deferred template
+     */
     public static boolean isDeferredItemTemplate(Component component) {
         return component instanceof TextComponent text && isDeferredItemTemplate(text.content());
     }
 
+    /**
+     * Recursively removes colors and enabled decorations the sender cannot use.
+     * <p>Named colors use {@code .color.<name>}, RGB colors use {@code .color.hexa},
+     * and decorations use {@code .format.<name>} below the supplied prefix.
+     * Click and hover events are retained; this is not an event sanitizer.
+     *
+     * @param sender sender whose permissions are checked
+     * @param text component to filter; may be null
+     * @param basePermission permission prefix, or null to leave styles unchanged
+     * @return filtered component, or an empty component when text is null
+     */
     public static Component formatText(CommandSender sender, @Nullable Component text, String basePermission) {
         if (text == null || basePermission == null) {
             return text == null ? Component.empty() : text;
@@ -285,6 +381,12 @@ public final class Util {
         return text.children(children);
     }
 
+    /**
+     * Serializes a component as plain text, discarding formatting and events.
+     *
+     * @param component non-null component to serialize
+     * @return plain text representation
+     */
     public static String getPlainText(Component component) {
         return PlainTextComponentSerializer.plainText().serialize(component);
     }
@@ -347,6 +449,14 @@ public final class Util {
         return true;
     }
 
+    /**
+     * Wraps MiniMessage text in a click event that suggests a command in chat.
+     * The visible text is treated as markup, not escaped literal content.
+     *
+     * @param text MiniMessage text to wrap
+     * @param command event value; null or empty leaves the text unchanged
+     * @return MiniMessage markup containing the event, or the original text
+     */
     public static String asSuggestCommand(String text, @Nullable String command) {
         if (command == null || command.isEmpty()) {
             return text;
@@ -354,6 +464,13 @@ public final class Util {
         return "<click:suggest_command:'" + command.replace("'", "''") + "'>" + text + "</click>";
     }
 
+    /**
+     * Attaches a click event that suggests a command in chat, without parsing the component text.
+     *
+     * @param text component to decorate; null is treated as empty
+     * @param command event value; null or empty does not attach an event
+     * @return component with the event, or the unchanged component
+     */
     public static Component asSuggestCommand(@Nullable Component text, @Nullable String command) {
         if (text == null) {
             return Component.empty();
@@ -364,6 +481,14 @@ public final class Util {
         return text.clickEvent(ClickEvent.suggestCommand(command));
     }
 
+    /**
+     * Wraps MiniMessage text in a click event that runs a command.
+     * The visible text is treated as markup, not escaped literal content.
+     *
+     * @param text MiniMessage text to wrap
+     * @param command event value; null or empty leaves the text unchanged
+     * @return MiniMessage markup containing the event, or the original text
+     */
     public static String asExecuteCommand(String text, @Nullable String command) {
         if (command == null || command.isEmpty()) {
             return text;
@@ -371,11 +496,26 @@ public final class Util {
         return "<click:run_command:'" + command.replace("'", "''") + "'>" + text + "</click>";
     }
 
+    /**
+     * Attaches a click event that runs a command, without parsing the component text.
+     *
+     * @param text component to decorate; null is treated as empty
+     * @param command event value; null or empty does not attach an event
+     * @return component with the event, or the unchanged component
+     */
     public static Component asExecuteCommand(@Nullable Component text, @Nullable String command) {
         text = text == null ? Component.empty() : text;
         return command == null || command.isEmpty() ? text : text.clickEvent(ClickEvent.runCommand(command));
     }
 
+    /**
+     * Wraps MiniMessage text in a click event that copies text to the clipboard.
+     * The visible text is treated as markup, not escaped literal content.
+     *
+     * @param text MiniMessage text to wrap
+     * @param copied event value; null or empty leaves the text unchanged
+     * @return MiniMessage markup containing the event, or the original text
+     */
     public static String asCopyToClipboard(String text, @Nullable String copied) {
         if (copied == null || copied.isEmpty()) {
             return text;
@@ -383,11 +523,26 @@ public final class Util {
         return "<click:copy_to_clipboard:'" + copied.replace("'", "''") + "'>" + text + "</click>";
     }
 
+    /**
+     * Attaches a click event that copies text to the clipboard, without parsing the component text.
+     *
+     * @param text component to decorate; null is treated as empty
+     * @param copied event value; null or empty does not attach an event
+     * @return component with the event, or the unchanged component
+     */
     public static Component asCopyToClipboard(@Nullable Component text, @Nullable String copied) {
         text = text == null ? Component.empty() : text;
         return copied == null || copied.isEmpty() ? text : text.clickEvent(ClickEvent.copyToClipboard(copied));
     }
 
+    /**
+     * Wraps MiniMessage text in a click event that opens a URL.
+     * The visible text is treated as markup, not escaped literal content.
+     *
+     * @param text MiniMessage text to wrap
+     * @param url event value; null or empty leaves the text unchanged
+     * @return MiniMessage markup containing the event, or the original text
+     */
     public static String asOpenUrl(String text, @Nullable String url) {
         if (url == null || url.isEmpty()) {
             return text;
@@ -395,11 +550,25 @@ public final class Util {
         return "<click:open_url:'" + url.replace("'", "''") + "'>" + text + "</click>";
     }
 
+    /**
+     * Attaches a click event that opens a URL, without parsing the component text.
+     *
+     * @param text component to decorate; null is treated as empty
+     * @param url event value; null or empty does not attach an event
+     * @return component with the event, or the unchanged component
+     */
     public static Component asOpenUrl(@Nullable Component text, @Nullable String url) {
         text = text == null ? Component.empty() : text;
         return url == null || url.isEmpty() ? text : text.clickEvent(ClickEvent.openUrl(url));
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible MiniMessage markup
+     * @param hover MiniMessage hover text; null or empty leaves the visible text unchanged
+     * @return MiniMessage markup carrying the hover event
+     */
     public static String asHover(String text, @Nullable String hover) {
         if (hover == null || hover.isEmpty()) {
             return text;
@@ -407,6 +576,13 @@ public final class Util {
         return "<hover:show_text:'" + hover.replace("'", "''") + "'>" + text + "</hover>";
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible MiniMessage markup
+     * @param hover hover component; null leaves the visible text unchanged
+     * @return MiniMessage markup carrying the hover event
+     */
     public static String asHover(String text, @Nullable Component hover) {
         if (hover == null) {
             return text;
@@ -414,11 +590,25 @@ public final class Util {
         return asHover(text, MiniMessage.miniMessage().serialize(hover));
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible component; null is treated as empty
+     * @param hover hover component; null leaves the visible component unchanged
+     * @return component carrying the hover event
+     */
     public static Component asHover(@Nullable Component text, @Nullable Component hover) {
         text = text == null ? Component.empty() : text;
         return hover == null ? text : text.hoverEvent(HoverEvent.showText(hover));
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible component; null is treated as empty
+     * @param hover MiniMessage hover text; null or empty leaves the visible component unchanged
+     * @return component carrying the hover event
+     */
     public static Component asHover(@Nullable Component text, @Nullable String hover) {
         text = text == null ? Component.empty() : text;
         return hover == null || hover.isEmpty()
@@ -426,6 +616,13 @@ public final class Util {
                 : asHover(text, MiniMessage.miniMessage().deserialize(hover));
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible component; null is treated as empty
+     * @param hover hover lines joined with newlines; null or empty leaves the visible component unchanged
+     * @return component carrying the hover event
+     */
     public static Component asHover(@Nullable Component text, @Nullable List<Component> hover) {
         text = text == null ? Component.empty() : text;
         return hover == null || hover.isEmpty()
@@ -433,6 +630,13 @@ public final class Util {
                 : asHover(text, Component.join(JoinConfiguration.newlines(), hover));
     }
 
+    /**
+     * Adds a show-text hover event.
+     *
+     * @param text visible MiniMessage markup
+     * @param hover MiniMessage hover lines joined with newlines; null or empty leaves the visible text unchanged
+     * @return MiniMessage markup carrying the hover event
+     */
     public static String asHover(String text, @Nullable List<String> hover) {
         if (hover == null || hover.isEmpty()) {
             return text;

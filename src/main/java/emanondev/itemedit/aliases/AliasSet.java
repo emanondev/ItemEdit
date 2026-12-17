@@ -9,6 +9,15 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
+/**
+ * File-backed alias set stored in the owning plugin's {@code aliases.yml}.
+ * <p>Reload normalizes aliases to lowercase and replaces spaces with underscores.
+ * Duplicate labels receive a numeric suffix; generated or repaired values are
+ * saved to disk. New subclasses should provide a stable {@code getPathName}
+ * implementation and retain the legacy {@code getName} override required by this API.
+ *
+ * @param <T> type of values represented by the aliases
+ */
 @Slf4j
 public abstract class AliasSet<T> implements IAliasSet<T> {
     @Getter
@@ -18,12 +27,23 @@ public abstract class AliasSet<T> implements IAliasSet<T> {
     private final APlugin plugin;
     private final YMLConfig config;
 
+    /**
+     * Creates an alias set without loading its mappings.
+     *
+     * @param id configuration section identifier, normalized to lowercase
+     * @param plugin owner of the alias configuration
+     * @see #reload()
+     */
     public AliasSet(String id, @NotNull APlugin plugin) {
         this.id = id.toLowerCase(Locale.ENGLISH);
         this.plugin = plugin;
         this.config = plugin.getConfig("aliases.yml");
     }
 
+    /**
+     * Rebuilds the alias map from the current values and saves missing or repaired labels.
+     * Previous mappings are discarded before reading the configuration.
+     */
     public void reload() {
         map.clear();
         for (T value : getValues()) {
@@ -61,21 +81,33 @@ public abstract class AliasSet<T> implements IAliasSet<T> {
     }
 
     /**
-     * @return default name, for autogeneration
+     * Uses the configuration-path suffix as the default alias label.
+     *
+     * @param value value to name
+     * @return default label
+     * @see #getPathName(Object)
      */
     public String getDefaultName(T value) {
         return getPathName(value);
     }
 
     /**
-     * @see #getDefaultName(Object)
-     * @see #getPathName(Object)
+     * Supplies the legacy name required by older subclasses.
+     *
+     * @param value value to name
+     * @return legacy name
+     * @deprecated Override {@link #getPathName(Object)} and, when needed,
+     * {@link #getDefaultName(Object)}; retain this method as a compatibility bridge.
      */
     @Deprecated
     public abstract String getName(T value);
 
     /**
-     * @return path for specified value (set path not included)
+     * Delegates to the legacy name method unless a subclass supplies a stable key.
+     *
+     * @param value value whose key is requested
+     * @return configuration-path suffix
+     * @see #getDefaultName(Object)
      */
     public String getPathName(T value) {
         return getName(value);
@@ -83,14 +115,31 @@ public abstract class AliasSet<T> implements IAliasSet<T> {
 
     public abstract Collection<T> getValues();
 
+    /**
+     * Returns a new list of configured aliases in unspecified order.
+     *
+     * @return alias labels; modifying the list does not change the mappings
+     */
     public List<String> getAliases() {
         return new ArrayList<>(map.keySet());
     }
 
+    /**
+     * Resolves an alias using a lowercase lookup.
+     *
+     * @param alias non-null configured alias
+     * @return associated value, or null if unknown
+     */
     public @Nullable T convertAlias(String alias) {
         return map.get(alias.toLowerCase(Locale.ENGLISH));
     }
 
+    /**
+     * Finds the configured alias whose value is equal to the supplied value.
+     *
+     * @param value value to look up
+     * @return configured alias, or null if the value has no mapping
+     */
     public @Nullable String convertValue(T value) {
         for (Map.Entry<String, T> entry : map.entrySet()) {
             if (Objects.equals(entry.getValue(), value)) {
@@ -100,6 +149,15 @@ public abstract class AliasSet<T> implements IAliasSet<T> {
         return null;
     }
 
+    /**
+     * Assigns a normalized alias and saves it to the configuration file.
+     * The requested alias must not already be present in the map.
+     *
+     * @param alias new non-empty alias; spaces are replaced with underscores
+     * @param obj value to associate
+     * @throws NullPointerException if alias or obj is null
+     * @throws IllegalArgumentException if alias is empty or already mapped
+     */
     protected void set(String alias, T obj) {
         if (obj == null || alias == null) {
             throw new NullPointerException();

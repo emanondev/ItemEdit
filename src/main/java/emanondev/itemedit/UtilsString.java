@@ -21,6 +21,13 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Placeholder substitution and MiniMessage parsing utilities.
+ * <p>String substitution methods retain markup verbatim. The {@code fix} methods
+ * replace holders and PlaceholderAPI values before parsing, so replacement values
+ * may themselves introduce MiniMessage tags. Escape literal values before passing
+ * them as holders when they should not contribute formatting.
+ */
 public final class UtilsString {
 
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
@@ -100,12 +107,14 @@ public final class UtilsString {
     }
 
     /**
-     * @param list    raw text
-     * @param player  player or null for placeHolderApi use
-     * @param color   translate colors
-     * @param holders additional placeholders, must be even number with the format
-     *                "to replace#1","replacer#1","to replace#2","replacer#2"....
-     * @return a new list with fixed text, or null if list was null
+     * Substitutes placeholders in each line without parsing markup.
+     *
+     * @param list source lines; may be null
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by the string overload
+     * @param holders alternating search strings and replacement values
+     * @return a new list of substituted strings, or null for null input
+     * @throws IllegalArgumentException if holders has an odd length
      */
     @Contract("!null, _, _, _ -> !null")
     public static @Nullable ArrayList<String> fixToString(@Nullable List<String> list, @Nullable Player player, boolean color, String... holders) {
@@ -120,12 +129,15 @@ public final class UtilsString {
     }
 
     /**
-     * @param list    raw text
-     * @param player  player or null for placeHolderApi use
-     * @param color   translate colors
-     * @param holders additional placeholders, must be even number with the format
-     *                "to replace#1","replacer#1","to replace#2","replacer#2"....
-     * @return a new list with fixed text, or null if list was null
+     * Parses each source line independently after replacing placeholders.
+     * Formatting in one line does not carry into the next line.
+     *
+     * @param list source markup lines; may be null
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color whether ampersand legacy color codes are interpreted
+     * @param holders alternating search strings and replacement values
+     * @return a new list of components, or null for null input
+     * @throws IllegalArgumentException if holders has an odd length
      */
     @Contract("!null, _, _, _ -> !null")
     public static @Nullable ArrayList<Component> fix(@Nullable List<String> list, @Nullable Player player, boolean color, String... holders) {
@@ -162,11 +174,32 @@ public final class UtilsString {
         return itemCopy;
     }
 
+    /**
+     * Replaces holders and optional PlaceholderAPI values without parsing markup.
+     * This compatibility overload delegates to {@link #replacePlaceholders(String, Player, String...)}.
+     *
+     * @param text source text; may be null
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by this string overload
+     * @param holders alternating literal search strings and replacement values
+     * @return substituted text, or null when text is null
+     * @throws IllegalArgumentException if holders has an odd length
+     */
     @Contract("!null, _, _, _ -> !null")
     public static String fixToString(@Nullable String text, @Nullable Player player, boolean color, String... holders) {
         return replacePlaceholders(text, player, holders);
     }
 
+    /**
+     * Applies literal holder replacements in order, then PlaceholderAPI if available.
+     * No MiniMessage parsing or color conversion is performed.
+     *
+     * @param text source text; may be null
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param holders alternating search strings and replacement values; may be null
+     * @return substituted text, or null when text is null
+     * @throws IllegalArgumentException if non-null holders has an odd length
+     */
     @Contract("!null, _, _ -> !null")
     public static @Nullable String replacePlaceholders(@Nullable String text, @Nullable Player player, String... holders) {
         if (text == null)
@@ -188,6 +221,18 @@ public final class UtilsString {
         return text;
     }
 
+    /**
+     * Substitutes placeholders and parses the result as MiniMessage.
+     * Section-sign legacy colors are converted; ampersand legacy colors are converted
+     * only when {@code color} is true. MiniMessage tags are parsed in either case.
+     *
+     * @param text source markup; may be null
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color whether to interpret ampersand legacy color codes
+     * @param holders alternating search strings and replacement values
+     * @return parsed component, or null when text is null
+     * @throws IllegalArgumentException if holders has an odd length
+     */
     @Contract("!null, _, _, _ -> !null")
     public static @Nullable Component fix(@Nullable String text, @Nullable Player player, boolean color, String... holders) {
         String fixed = replacePlaceholders(text, player, holders);
@@ -198,8 +243,15 @@ public final class UtilsString {
     }
 
     /**
-     * Replaces holders and PlaceholderAPI values in text nodes while preserving
-     * the formatting and events of an already parsed component.
+     * Replaces placeholders in text nodes without reparsing their formatting.
+     * Children are processed recursively. Existing styles and events are preserved;
+     * event payloads and non-text component arguments are not traversed.
+     *
+     * @param component non-null component tree to process
+     * @param player PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param holders alternating search strings and replacement values
+     * @return component tree with substituted text content
+     * @throws IllegalArgumentException if holders has an odd length
      */
     public static Component replacePlaceholders(Component component, Player player, String... holders) {
         Component replaced = component;
@@ -213,6 +265,12 @@ public final class UtilsString {
         return replaced.children(children);
     }
 
+    /**
+     * Joins non-null components with newline separators.
+     *
+     * @param components lines to combine; may be null or contain null entries
+     * @return combined component, or null if no non-null lines are supplied
+     */
     public static Component toSingleComponent(@Nullable List<Component> components) {
         if (components == null || components.isEmpty()) {
             return null;
@@ -229,8 +287,11 @@ public final class UtilsString {
     }
 
     /**
-     * @param text text to revert
-     * @return a string with original colors and formats but with <green>mp; instead of §
+     * Replaces section signs with ampersands without interpreting color codes.
+     * MiniMessage markup is left unchanged.
+     *
+     * @param text source text; may be null
+     * @return text with section signs replaced, or null for null input
      */
     @Contract("!null -> !null")
     public static @Nullable String revertColors(@Nullable String text) {
@@ -240,8 +301,11 @@ public final class UtilsString {
     }
 
     /**
-     * @param text text clear
-     * @return a string with no colors and no formats
+     * Strips section-sign legacy color and decoration codes.
+     * MiniMessage tags and ampersand codes are not removed.
+     *
+     * @param text source text; may be null
+     * @return text without section-sign codes, or null for null input
      */
     @Contract("!null -> !null")
     public static @Nullable String clearColors(@Nullable String text) {
@@ -250,6 +314,14 @@ public final class UtilsString {
         return ChatColor.stripColor(text);
     }
 
+    /**
+     * Formats a number with grouping disabled, using the JVM default number locale.
+     *
+     * @param value number to format
+     * @param decimals maximum fractional digits, also the minimum when optional is false
+     * @param optional whether trailing fractional zeros may be omitted
+     * @return formatted number
+     */
     public static @NotNull String formatNumber(double value, int decimals, boolean optional) {
         DecimalFormat df = new DecimalFormat("0");
         df.setMaximumFractionDigits(decimals);

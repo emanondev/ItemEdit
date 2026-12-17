@@ -9,7 +9,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * this class allows to interact with players storages
+ * Stores separate item collections for offline or online players.
+ * Identifiers are case-insensitive within each player's collection. The owning
+ * plugin configuration determines whether player identity is stored by UUID.
  */
 public interface PlayerStorage {
     /**
@@ -67,10 +69,21 @@ public interface PlayerStorage {
     @NotNull
     Set<OfflinePlayer> getPlayers();
 
+    /**
+     * Reads the player-identity storage setting, persisting its default if missing.
+     *
+     * @return true to identify player collections by UUID; false to use player names
+     */
     default boolean storeByUUID() {
         return ItemEdit.get().getConfig().loadBoolean("storage.store-by-uuid", true);
     }
 
+    /**
+     * Rejects identifiers that are null, empty, or contain spaces or periods.
+     *
+     * @param id identifier to validate
+     * @throws IllegalArgumentException if the identifier is invalid
+     */
     default void validateID(@Nullable String id) {
         if (id == null || id.contains(" ") || id.contains(".") || id.isEmpty()) {
             throw new IllegalArgumentException();

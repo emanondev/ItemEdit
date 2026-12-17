@@ -9,7 +9,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * this class allows interacting with server stored items
+ * Stores shared item definitions addressed by case-insensitive identifiers.
+ * Use {@link #getItem(String, Player)} to evaluate an item's recipient-dependent
+ * template; {@link #getItem(String)} retrieves the stored definition.
  */
 public interface ServerStorage {
 
@@ -23,11 +25,12 @@ public interface ServerStorage {
     ItemStack getItem(@NotNull String id);
 
     /**
-     * Get the nick associated with id.
+     * Returns the display label associated with a stored item.
+     * If no explicit nickname exists, implementations fall back to the item title
+     * and then its material name.
      *
-     * @param id unique identifier of the item, case insensitive
-     * @return nick associated with id, if none is set returns item title, if item
-     * has no title@Override item material name is returned
+     * @param id case-insensitive item identifier
+     * @return display label, or null when no item is associated with the identifier
      */
     @Nullable
     String getNick(@NotNull String id);
@@ -70,12 +73,25 @@ public interface ServerStorage {
     @NotNull
     Set<String> getIds();
 
+    /**
+     * Rejects identifiers that are null, empty, or contain spaces or periods.
+     *
+     * @param id identifier to validate
+     * @throws IllegalArgumentException if the identifier is invalid
+     */
     default void validateID(@Nullable String id) {
         if (id == null || id.contains(" ") || id.contains(".") || id.isEmpty()) {
             throw new IllegalArgumentException();
         }
     }
 
+    /**
+     * Retrieves an item and evaluates its template for a recipient.
+     *
+     * @param id case-insensitive item identifier
+     * @param player recipient used for placeholder replacement; may be null
+     * @return generated item, or null when the identifier is not stored
+     */
     @Nullable
     default ItemStack getItem(@NotNull String id,
                               @Nullable Player player) {

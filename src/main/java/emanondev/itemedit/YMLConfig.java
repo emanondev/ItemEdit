@@ -22,6 +22,15 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+/**
+ * YAML configuration backed by a file in a plugin's data folder.
+ * <p>Typed {@code load} methods may write missing or repaired values and save the
+ * file immediately. Typed {@code get} methods return fallbacks without persisting
+ * missing values. Message helpers return substituted strings, not parsed components;
+ * their legacy {@code color} argument currently has no effect.
+ * <p>Call {@link #reload()} to discard unsaved edits and {@link #save()} to persist
+ * in-memory edits. Loading and saving perform synchronous file I/O.
+ */
 @Getter
 @Slf4j
 public class YMLConfig extends YamlConfiguration {
@@ -143,14 +152,16 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Gets the object from the config or set the default.<br>
-     * Get the object from path, if the object is null or of different class default
-     * value is returned and saved on disk else return the object
+     * Reads a typed value and persists a fallback when the value is missing or invalid.
+     * For a missing value, a compatible bundled-resource default is preferred to
+     * {@code def}. Wrongly typed values are replaced with {@code def}.
      *
-     * @param path  yaml path on file
-     * @param def   default value
-     * @param clazz value class
-     * @return object or default
+     * @param <T> requested value type
+     * @param path configuration path
+     * @param def fallback; a null fallback may return null or remove an invalid entry
+     * @param clazz runtime type used to validate the value
+     * @return compatible value or fallback
+     * @see #get(String, Object, Class)
      */
     @SuppressWarnings("unchecked")
     @Contract("_, !null, _ -> !null")
@@ -185,13 +196,14 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Gets the object from the config or set the default.<br>
-     * Get the object from path, if null or of another class default is returned
+     * Reads a typed value without persisting a fallback.
      *
-     * @param path  yaml path on file
-     * @param def   default value
-     * @param clazz value class
-     * @return object or default
+     * @param <T> requested value type
+     * @param path configuration path
+     * @param def fallback for a missing or wrongly typed value; may be null
+     * @param clazz runtime type used to validate the value
+     * @return compatible value or fallback
+     * @see #load(String, Object, Class)
      */
     @SuppressWarnings("unchecked")
     @Contract("_, !null, _ -> !null")
@@ -206,25 +218,42 @@ public class YMLConfig extends YamlConfiguration {
         return (T) value;
     }
 
+    /**
+     * Loads a number converted to double precision, persisting a default when necessary.
+     *
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable Double loadDouble(@NotNull String path, @Nullable Double def) {
         Number val = load(path, def, Number.class);
         return val == null ? null : val.doubleValue();
     }
 
+    /**
+     * Loads a boolean, persisting a default when necessary.
+     *
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable Boolean loadBoolean(@NotNull String path, @Nullable Boolean def) {
         return load(path, def, Boolean.class);
     }
 
     /**
-     * Gets the value from the config
-     * Set default if no value is set.
-     * Use {@link #loadInteger(String, Integer)}
+     * Loads an integer with the legacy zero-for-null behavior.
      *
-     * @param path yaml path on file
-     * @param def  default value
-     * @return Gets the value from the config<br>
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded integer, or zero when no value is available
+     * @deprecated Use {@link #loadInteger(String, Integer)} to retain nullable results.
      */
     @Deprecated
     public int loadInt(@NotNull String path, @Nullable Integer def) {
@@ -232,18 +261,45 @@ public class YMLConfig extends YamlConfiguration {
         return val == null ? 0 : val.intValue();
     }
 
+    /**
+     * Loads a number converted to an integer, persisting a default when necessary.
+     *
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable Integer loadInteger(@NotNull String path, @Nullable Integer def) {
         Number val = load(path, def, Number.class);
         return val == null ? null : val.intValue();
     }
 
+    /**
+     * Loads a number converted to an integer, persisting a default when necessary.
+     * Despite its name, this method delegates to load and may save the file.
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable Integer getInteger(@NotNull String path, @Nullable Integer def) {
         Number val = load(path, def, Number.class);
         return val == null ? null : val.intValue();
     }
 
+    /**
+     * Loads a number converted to a long integer, persisting a default when necessary.
+     *
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable Long loadLong(@NotNull String path, @Nullable Long def) {
         Number val = load(path, def, Number.class);
@@ -251,17 +307,15 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Load String value.<br>
-     * target = null
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path  yaml path on file
-     * @param def   default value
-     * @param color convert colors?
-     * @param args  holders and replacer
-     * @return the value found or default if none
-     * @see #loadMessage(String, String, Player, boolean, String...) loadString(path,
-     * def, null, color, args)
-     * @see #load(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param color compatibility parameter; ignored by string substitution
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _ -> !null")
     public @Nullable String loadMessage(@NotNull String path, @Nullable String def, boolean color, String... args) {
@@ -269,16 +323,14 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Load String value.<br>
-     * target = null
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path yaml path on file
-     * @param def  default value
-     * @param args holders and replacer
-     * @return the value found or default if none
-     * @see #loadMessage(String, String, Player, boolean, String...) loadString(path,
-     * def, null, color, args)
-     * @see #load(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _ -> !null")
     public @Nullable String loadMessage(@NotNull String path, @Nullable String def, String... args) {
@@ -286,15 +338,16 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Load String value.<br>
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path   yaml path on file
-     * @param def    default value
-     * @param target target user for papi support
-     * @param color  convert colors?
-     * @param args   holders and replacer
-     * @return the value found or default if none
-     * @see #load(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param target PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by string substitution
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _, _ -> !null")
     public @Nullable String loadMessage(@NotNull String path, @Nullable String def, @Nullable Player target,
@@ -304,15 +357,16 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Get String value.<br>
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path   yaml path on file
-     * @param def    default value
-     * @param target target user for papi support
-     * @param color  convert colors?
-     * @param args   holders and replacer
-     * @return the value found or default if none
-     * @see #get(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param target PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by string substitution
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _, _ -> !null")
     public @Nullable String getMessage(@NotNull String path, @Nullable String def, @Nullable Player target,
@@ -322,14 +376,15 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Get String value.<br>
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path   yaml path on file
-     * @param def    default value
-     * @param target target user for papi support
-     * @param args   holders and replacer
-     * @return the value found or default if none
-     * @see #get(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param target PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _, _ -> !null")
     public @Nullable String getMessage(@NotNull String path, @Nullable String def, @Nullable Player target,
@@ -339,17 +394,15 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Get String value.<br>
-     * target = null
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path  yaml path on file
-     * @param def   default value
-     * @param color convert colors?
-     * @param args  holders and replacer
-     * @return the value found or default if none
-     * @see #getMessage(String, String, Player, boolean, String...) getString(path,
-     * def, null, color, args)
-     * @see #get(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param color compatibility parameter; ignored by string substitution
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _ -> !null")
     public @Nullable String getMessage(@NotNull String path, @Nullable String def, boolean color, String... args) {
@@ -357,16 +410,14 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * Get String value.<br>
-     * target = null
+     * Reads a message and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path yaml path on file
-     * @param def  default value
-     * @param args holders and replacer
-     * @return the value found or default if none
-     * @see #getMessage(String, String, Player, boolean, String...) getString(path,
-     * def, null, color, args)
-     * @see #get(String, Object, Class)
+     * @param path configuration path
+     * @param def fallback text; may be null
+     * @param args alternating search strings and replacement values
+     * @return substituted text, or null if no value or fallback is available
      */
     @Contract("_, !null, _ -> !null")
     public @Nullable String getMessage(@NotNull String path, @Nullable String def, String... args) {
@@ -374,13 +425,14 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * target = null
-     * color = true
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @Contract("_, !null, _ -> !null")
     public @Nullable List<String> loadMultiMessage(@NotNull String path, @Nullable List<String> def, String... holders) {
@@ -388,13 +440,15 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * target = null
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param color   convert colors?
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param color compatibility parameter; ignored by string substitution
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _ -> !null")
     public @Nullable List<String> loadMultiMessage(@NotNull String path, @Nullable List<String> def, boolean color, String... holders) {
@@ -402,12 +456,16 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param target  target user for papi support
-     * @param color   convert colors?
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Missing or invalid values may be persisted through load.
+     * Available holder names may be added to in-memory YAML comments.
+     *
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param target PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by string substitution
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @SuppressWarnings("unchecked")
     @Contract("_, !null, _, _, _ -> !null")
@@ -430,12 +488,14 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * target = null
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @Contract("_, !null, _ -> !null")
     public @Nullable List<String> getMultiMessage(@NotNull String path, @Nullable List<String> def, String... holders) {
@@ -443,13 +503,15 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * target = null
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
      *
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param color   convert colors?
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param color compatibility parameter; ignored by string substitution
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @Contract("_, !null, _, _ -> !null")
     public @Nullable List<String> getMultiMessage(@NotNull String path, @Nullable List<String> def, boolean color, String... holders) {
@@ -457,12 +519,16 @@ public class YMLConfig extends YamlConfiguration {
     }
 
     /**
-     * @param path    yaml path on file
-     * @param def     default value
-     * @param target  target user for papi support
-     * @param color   convert colors?
-     * @param holders holders and replacer
-     * @return the value found or default if none
+     * Reads message lines and substitutes holders without parsing MiniMessage.
+     * Fallback values are not persisted.
+     * Available holder names may be added to in-memory YAML comments.
+     *
+     * @param path configuration path
+     * @param def fallback lines; may be null
+     * @param target PlaceholderAPI context, or null to skip PlaceholderAPI
+     * @param color compatibility parameter; ignored by string substitution
+     * @param holders alternating search strings and replacement values
+     * @return substituted lines, or null if no value or fallback is available
      */
     @SuppressWarnings("unchecked")
     @Contract("_, !null, _, _, _ -> !null")
@@ -484,6 +550,15 @@ public class YMLConfig extends YamlConfiguration {
         }
     }
 
+    /**
+     * Loads an item stack, persisting a default when necessary.
+     *
+     *
+     * @param path configuration path
+     * @param def fallback value; may be null
+     * @return loaded value or fallback; may be null
+     * @see #load(String, Object, Class)
+     */
     @Contract("_, !null -> !null")
     public @Nullable ItemStack loadItemStack(@NotNull String path, @Nullable ItemStack def) {
         return load(path, def, ItemStack.class);
