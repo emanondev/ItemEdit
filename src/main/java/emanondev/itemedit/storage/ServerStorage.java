@@ -27,7 +27,7 @@ public interface ServerStorage {
     /**
      * Returns the display label associated with a stored item.
      * If no explicit nickname exists, implementations fall back to the item title
-     * and then its material name.
+     * serialized as MiniMessage and then its material name.
      *
      * @param id case-insensitive item identifier
      * @return display label, or null when no item is associated with the identifier

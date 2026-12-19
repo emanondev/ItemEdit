@@ -5,6 +5,7 @@ import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Projections;
 import emanondev.itemedit.storage.ServerStorage;
 import emanondev.itemedit.utility.ItemUtils;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bson.Document;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -60,7 +61,7 @@ public class MongoServerStorage implements ServerStorage {
         ItemMeta itemMeta = item.getItemMeta();
         if (itemMeta == null || !itemMeta.hasDisplayName()) return item.getType().name().toLowerCase(Locale.ENGLISH);
 
-        return itemMeta.getDisplayName();
+        return MiniMessage.miniMessage().serialize(itemMeta.displayName());
     }
 
     @Override

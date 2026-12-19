@@ -5,6 +5,7 @@ import emanondev.itemedit.YMLConfig;
 import emanondev.itemedit.storage.ServerStorage;
 import emanondev.itemedit.utility.ItemUtils;
 import emanondev.itemedit.utility.VersionUtils;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
@@ -55,7 +56,7 @@ public class YmlServerStorage implements ServerStorage {
         if (!meta.hasDisplayName()) {
             return item.getType().name().toLowerCase(Locale.ENGLISH);
         }
-        return meta.getDisplayName();
+        return MiniMessage.miniMessage().serialize(meta.displayName());
     }
 
     @Override
