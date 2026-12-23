@@ -6,6 +6,7 @@ import net.kyori.adventure.text.*;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -26,6 +27,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -47,7 +49,14 @@ public final class Util {
     private static final Pattern MINIMESSAGE_LONG_STYLE_TAG = Pattern.compile(
             "(?i)(?<!\\\\)<(/!?|!)?([a-z][a-z0-9_-]*)(?=[:/>])");
     private static final Pattern MINIMESSAGE_REDUNDANT_TAG_TRANSITION = Pattern.compile(
-            "(?i)(?<!\\\\)</(b|i|u|st|obf|black|dark_blue|dark_green|dark_aqua|dark_red|dark_purple|gold|gray|dark_gray|blue|green|aqua|red|light_purple|yellow|white)><\\1>");
+            "(?i)(?<!\\\\)</(!?(?:b|i|u|st|obf)|black|dark_blue|dark_green|dark_aqua|dark_red|dark_purple|gold|gray|dark_gray|blue|green|aqua|red|light_purple|yellow|white|#[0-9a-f]{6})><\\1>");
+    private static final TextDecoration[] TEXT_DECORATIONS = {
+            TextDecoration.ITALIC,
+            TextDecoration.BOLD,
+            TextDecoration.UNDERLINED,
+            TextDecoration.STRIKETHROUGH,
+            TextDecoration.OBFUSCATED
+    };
 
     private Util() {
         throw new UnsupportedOperationException();
@@ -313,7 +322,216 @@ public final class Util {
         if (component instanceof TextComponent text && isDeferredItemTemplate(text.content())) {
             return compactMiniMessage(text.content());
         }
+        if (isPlainStyledTextTree(component)) {
+            return serializeCompactText(component);
+        }
         return compactMiniMessage(MiniMessage.miniMessage().serialize(component));
+    }
+
+    private static boolean isPlainStyledTextTree(Component component) {
+        if (!(component instanceof TextComponent)) {
+            return false;
+        }
+        Style style = component.style();
+        if (style.clickEvent() != null
+                || style.hoverEvent() != null
+                || style.insertion() != null
+                || style.font() != null
+                || style.shadowColor() != null) {
+            return false;
+        }
+        for (Component child : component.children()) {
+            if (!isPlainStyledTextTree(child)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String serializeCompactText(Component root) {
+        List<StyledSpan> spans = new ArrayList<>();
+        TextDecoration.State[] inheritedDecorations = new TextDecoration.State[TEXT_DECORATIONS.length];
+        for (int i = 0; i < TEXT_DECORATIONS.length; i++) {
+            inheritedDecorations[i] = TextDecoration.State.NOT_SET;
+        }
+        collectStyledSpans(root, null, inheritedDecorations, spans);
+
+        StringBuilder out = new StringBuilder();
+        CompactStyleState active = new CompactStyleState();
+        int i = 0;
+        while (i < spans.size()) {
+            int gradientEnd = findLinearGradientEnd(spans, i);
+            if (gradientEnd > i) {
+                StyledSpan first = spans.get(i);
+                StyledSpan last = spans.get(gradientEnd);
+                applyDecorationDelta(first.decorations, active, out);
+                out.append("<gradient:")
+                        .append(first.color.asHexString())
+                        .append(':')
+                        .append(last.color.asHexString())
+                        .append('>');
+                for (int k = i; k <= gradientEnd; k++) {
+                    out.append(MiniMessage.miniMessage().escapeTags(spans.get(k).text));
+                }
+                if (gradientEnd + 1 < spans.size()) {
+                    out.append("</gradient>");
+                }
+                active.color = null;
+                i = gradientEnd + 1;
+                continue;
+            }
+
+            StyledSpan span = spans.get(i);
+            if (active.color != null && span.color == null) {
+                out.append("<reset>");
+                active.reset();
+            }
+            applyDecorationDelta(span.decorations, active, out);
+            if (!Objects.equals(active.color, span.color) && span.color != null) {
+                out.append('<').append(formatMiniMessageColor(span.color)).append('>');
+                active.color = span.color;
+            }
+            out.append(MiniMessage.miniMessage().escapeTags(span.text));
+            i++;
+        }
+        return out.toString();
+    }
+
+    private static void collectStyledSpans(
+            Component node,
+            @Nullable TextColor inheritedColor,
+            TextDecoration.State[] inheritedDecorations,
+            List<StyledSpan> spans
+    ) {
+        TextColor effectiveColor = node.color() != null ? node.color() : inheritedColor;
+        TextDecoration.State[] effectiveDecorations = new TextDecoration.State[TEXT_DECORATIONS.length];
+        for (int i = 0; i < TEXT_DECORATIONS.length; i++) {
+            TextDecoration.State state = node.decoration(TEXT_DECORATIONS[i]);
+            effectiveDecorations[i] = state != TextDecoration.State.NOT_SET ? state : inheritedDecorations[i];
+        }
+
+        if (node instanceof TextComponent text && !text.content().isEmpty()) {
+            TextDecoration.State[] normalized = new TextDecoration.State[TEXT_DECORATIONS.length];
+            for (int i = 0; i < TEXT_DECORATIONS.length; i++) {
+                TextDecoration.State state = effectiveDecorations[i];
+                normalized[i] = (TEXT_DECORATIONS[i] != TextDecoration.ITALIC && state == TextDecoration.State.NOT_SET)
+                        ? TextDecoration.State.FALSE
+                        : state;
+            }
+            spans.add(new StyledSpan(text.content(), effectiveColor, normalized));
+        }
+
+        for (Component child : node.children()) {
+            collectStyledSpans(child, effectiveColor, effectiveDecorations, spans);
+        }
+    }
+
+    private static void applyDecorationDelta(
+            TextDecoration.State[] targetDecorations,
+            CompactStyleState active,
+            StringBuilder out
+    ) {
+        for (int i = 0; i < TEXT_DECORATIONS.length; i++) {
+            TextDecoration.State target = targetDecorations[i];
+            if (target != active.decorations[i] && target != TextDecoration.State.NOT_SET) {
+                String alias = decorationAlias(TEXT_DECORATIONS[i]);
+                out.append(target == TextDecoration.State.TRUE ? "<" + alias + ">" : "<!" + alias + ">");
+                active.decorations[i] = target;
+            }
+        }
+    }
+
+    private static int findLinearGradientEnd(List<StyledSpan> spans, int start) {
+        StyledSpan first = spans.get(start);
+        if (first.color == null || first.text.codePointCount(0, first.text.length()) != 1) {
+            return start;
+        }
+        int maxEnd = start;
+        for (int i = start + 1; i < spans.size(); i++) {
+            StyledSpan current = spans.get(i);
+            if (current.color == null
+                    || current.text.codePointCount(0, current.text.length()) != 1
+                    || !java.util.Arrays.equals(first.decorations, current.decorations)) {
+                break;
+            }
+            maxEnd = i;
+        }
+        for (int end = maxEnd; end >= start + 3; end--) {
+            boolean trailing = end + 1 == spans.size();
+            int count = end - start + 1;
+            int gradientTagCost = trailing ? 27 : 38;
+            int perCharTagCost = count * 9;
+            if (gradientTagCost >= perCharTagCost) {
+                continue;
+            }
+            if (isLinearGradient(spans, start, end)) {
+                return end;
+            }
+        }
+        return start;
+    }
+
+    private static boolean isLinearGradient(List<StyledSpan> spans, int start, int end) {
+        TextColor c0 = spans.get(start).color;
+        TextColor cn = spans.get(end).color;
+        if (c0 == null || cn == null || c0.equals(cn)) {
+            return false;
+        }
+        int steps = end - start;
+        for (int k = 1; k < steps; k++) {
+            TextColor ck = spans.get(start + k).color;
+            if (ck == null) {
+                return false;
+            }
+            double t = (double) k / steps;
+            long expectedR = Math.round(c0.red() + (cn.red() - c0.red()) * t);
+            long expectedG = Math.round(c0.green() + (cn.green() - c0.green()) * t);
+            long expectedB = Math.round(c0.blue() + (cn.blue() - c0.blue()) * t);
+            if (Math.abs(ck.red() - expectedR) > 1
+                    || Math.abs(ck.green() - expectedG) > 1
+                    || Math.abs(ck.blue() - expectedB) > 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record StyledSpan(String text, @Nullable TextColor color, TextDecoration.State[] decorations) {
+    }
+
+    private static String formatMiniMessageColor(TextColor color) {
+        if (color instanceof NamedTextColor named) {
+            return NamedTextColor.NAMES.key(named);
+        }
+        return color.asHexString();
+    }
+
+    private static String decorationAlias(TextDecoration decoration) {
+        return switch (decoration) {
+            case BOLD -> "b";
+            case ITALIC -> "i";
+            case UNDERLINED -> "u";
+            case STRIKETHROUGH -> "st";
+            case OBFUSCATED -> "obf";
+        };
+    }
+
+    private static final class CompactStyleState {
+        private @Nullable TextColor color;
+        private final TextDecoration.State[] decorations = new TextDecoration.State[TEXT_DECORATIONS.length];
+
+        private CompactStyleState() {
+            reset();
+        }
+
+        private void reset() {
+            color = null;
+            for (int i = 0; i < TEXT_DECORATIONS.length; i++) {
+                decorations[i] = TEXT_DECORATIONS[i] == TextDecoration.ITALIC
+                        ? TextDecoration.State.NOT_SET
+                        : TextDecoration.State.FALSE;
+            }
+        }
     }
 
     /** Shortens known MiniMessage tags using equivalent aliases; unknown tags remain unchanged. */
