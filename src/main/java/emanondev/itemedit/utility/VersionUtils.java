@@ -204,8 +204,12 @@ public final class VersionUtils {
             if (split.length <= slot) {
                 return 0;
             }
-            if ("build".equals(split[slot])) {
-                return 0;
+            // Newer formats append a qualifier to the version, e.g. "26.3.build.12" or "26.3.local":
+            // anything from the first non-numeric part on is not part of the game version
+            for (int i = 1; i <= slot; i++) {
+                if (!split[i].matches("\\d+")) {
+                    return 0;
+                }
             }
             return Integer.parseInt(split[slot]);
         } catch (Exception e) {
